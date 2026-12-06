@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#12151c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Afinador">
+<title>Afinador · Drumless</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@200;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Drumless drum tuner, standalone so the browser can open the microphone (it needs an https page).
+   Same look as Drumless: blue-grey panels; lugs green when even, blue to tighten, amber to loosen. */
+:root{color-scheme:dark;--bg:#12151c;--pan:#1b1f27;--pan2:#232831;--ink:#e9eaed;--dim:#8f95a1;--blue:#3a93e0;--amber:#e0a33a;--green:#43b36f;--red:#e3232c}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;-webkit-tap-highlight-color:transparent}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:560px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom));display:grid;gap:14px}
+header{display:flex;align-items:center;justify-content:space-between;gap:10px}
+header h1{margin:0;font:600 20px/1.2 Inter,sans-serif}header small{color:var(--dim);font-size:13px}
+.card{background:var(--pan);border-radius:12px;padding:14px;display:grid;gap:12px;box-shadow:inset 0 1px 0 #ffffff0a}
+.lbl{font:600 12px/1 Inter,sans-serif;color:var(--dim)}
+.grp{display:grid;gap:7px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.opt{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:var(--pan2);color:#cfd3da;font:600 14px/1 Inter,sans-serif;cursor:pointer}
+.opt[aria-pressed=true]{background:linear-gradient(#3f9ae6,#2c78c0);color:#fff}
+.drums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}.drums .opt{padding:0 4px;font-size:13px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+button:focus-visible,label:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.btn{min-height:46px;padding:0 16px;border:0;border-radius:10px;background:var(--pan2);color:var(--ink);font:600 15px/1 Inter,sans-serif;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.big{min-height:56px;font-size:17px;background:linear-gradient(#3f9ae6,#2c78c0);color:#fff}
+.btn.big[aria-pressed=true]{background:linear-gradient(#e94b52,#c3262e)}
+.btns{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+/* read-out */
+.hz{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.hz b{font:200 clamp(52px,16vw,72px)/1 Inter,sans-serif;font-variant-numeric:tabular-nums}.hz small{color:var(--dim);font-weight:500;letter-spacing:.06em}
+.hz span{font:600 18px/1 Inter,sans-serif;color:#cfd3da}
+.bar{position:relative;height:10px;border-radius:5px;background:linear-gradient(90deg,#3a93e055,#191d25 42% 58%,#e0a33a55)}
+.bar i{position:absolute;top:-4px;bottom:-4px;left:50%;width:2px;background:#ffffff55}
+.bar b{position:absolute;top:-5px;width:20px;height:20px;margin-left:-10px;border-radius:50%;background:var(--green);box-shadow:0 0 0 3px #0c0f15;left:calc(50% + var(--x,0) * 50%);transition:left .25s}
+.bar.lo b{background:var(--blue)}.bar.hi b{background:var(--amber)}.bar.na b{display:none}
+.msg{font:500 14px/1.45 Inter,sans-serif;color:#cfd3da;min-height:1.45em}.msg em{font-style:normal;color:var(--amber)}.msg b{color:var(--green)}
+.lvl{height:6px;border-radius:3px;background:#0c0f15;overflow:hidden}.lvl i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--green),var(--amber) 80%,var(--red));transition:width .06s}
+.tgt{display:flex;align-items:center;gap:6px}.tgt output{min-width:76px;text-align:center;font:600 15px/1 Inter,sans-serif;font-variant-numeric:tabular-nums}
+.tgt .opt{width:40px;padding:0;font-size:20px}
+/* drum and lugs */
+#drum{width:100%;max-width:340px;justify-self:center;height:auto;touch-action:manipulation}
+#drum text{font-family:Inter,sans-serif;font-variant-numeric:tabular-nums}
+.list{display:grid;gap:4px;font:500 14px/1.3 Inter,sans-serif}
+.list div{display:grid;grid-template-columns:26px 74px 62px minmax(0,1fr);gap:8px;align-items:center;padding:8px 10px;border-radius:7px;background:#191d25}
+.list div.on{box-shadow:inset 0 0 0 1.5px #ffffffaa}.list em{font-style:normal;color:var(--dim)}
+.ok{color:var(--green)}.lo{color:var(--blue)}.hi{color:var(--amber)}
+details{font:500 14px/1.5 Inter,sans-serif;color:#b9bec8}details summary{cursor:pointer;font-weight:600;color:var(--ink)}details b{color:var(--ink)}
+.file{position:absolute;width:1px;height:1px;opacity:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <header><div><h1>Afinador</h1><small>Drumless · por tornillo o en el centro</small></div></header>
+
+ <section class="card" aria-label="Lectura">
+  <div class="hz"><b id="hz">—</b><small>Hz</small><span id="note"></span></div>
+  <div class="bar na" id="bar" aria-hidden="true"><i></i><b></b></div>
+  <div class="msg" id="msg" aria-live="polite">Pulsa «Activar micrófono» y golpea junto al tornillo 1.</div>
+  <div class="lvl" aria-hidden="true"><i id="lvl"></i></div>
+  <button class="btn big" id="mic" aria-pressed="false">Activar micrófono</button>
+  <div class="btns">
+   <label class="btn" id="upBtn" tabindex="0" role="button">Subir grabación<input class="file" type="file" id="file" accept="audio/*,video/*"></label>
+   <button class="btn" id="clr">Borrar medidas</button>
+  </div>
+ </section>
+
+ <section class="card" aria-label="Tambor">
+  <div class="grp"><span class="lbl">Tambor</span><div class="seg drums" id="drums" role="group" aria-label="Tambor"></div></div>
+  <div class="row">
+   <div class="grp"><span class="lbl">Qué mides</span><div class="seg" id="mode" role="group" aria-label="Qué mides"><button class="opt" data-v="lug">Tornillos</button><button class="opt" data-v="fund">Centro</button></div></div>
+   <div class="grp" id="lugsG"><span class="lbl">Tornillos</span><div class="seg" id="lugs" role="group" aria-label="Número de tornillos"><button class="opt" data-v="6">6</button><button class="opt" data-v="8">8</button><button class="opt" data-v="10">10</button></div></div>
+  </div>
+  <div class="row">
+   <div class="grp"><span class="lbl">Objetivo</span><div class="tgt"><button class="opt" id="dn" aria-label="Bajar el objetivo un semitono">−</button><output id="tgt">—</output><button class="opt" id="up" aria-label="Subir el objetivo un semitono">+</button></div></div>
+   <div class="grp"><span class="lbl">Nota objetivo</span><div class="seg"><button class="opt" id="ref">Escuchar</button></div></div>
+  </div>
+  <div class="grp"><span class="lbl">Sensibilidad del micro</span><div class="seg" id="sens" role="group" aria-label="Sensibilidad"><button class="opt" data-v="9">Baja</button><button class="opt" data-v="6">Media</button><button class="opt" data-v="4">Alta</button></div></div>
+ </section>
+
+ <section class="card" aria-label="Tornillos">
+  <svg id="drum" viewBox="-20 -20 380 380" role="img" aria-label="Tornillos del tambor; toca uno para medirlo"></svg>
+  <div class="list" id="list"></div>
+ </section>
+
+ <details class="card" open>
+  <summary>Cómo se usa</summary>
+  <p><b>Tornillos:</b> con el micrófono activo, da un golpe suave a unos 5 cm del aro delante del tornillo marcado. Cada golpe se apunta y pasa al siguiente, como las agujas del reloj. Toca un tornillo en el dibujo para volver a medirlo. Azul = apretar, naranja = aflojar, verde = igual que los demás.</p>
+  <p><b>Centro:</b> golpes en el centro del parche para medir la nota del tambor, con el tambor en su soporte.</p>
+  <p>Mejor en silencio y con el móvil cerca del tambor. Si salta con ruidos, baja la sensibilidad. Iguala poco a poco y en estrella. Los objetivos son orientativos, de la guía de Tune-Bot con los dos parches igual; cámbialos con − y +.</p>
+ </details>
+</div>
+<script>
+{
+const $=s=>document.querySelector(s);
+/* Targets: Tune-Bot's guide, both heads equal (lug pitch = 1.75 x fundamental on toms); kick and snare from its pro tunings */
+const DRUMS=[{id:'k22',n:'Bombo 22"',f:56,l:92,lugs:10},{id:'s14',n:'Caja 14"',f:208,l:312,lugs:10},
+ {id:'t10',n:'Tom 10"',f:147,l:257,lugs:6},{id:'t12',n:'Tom 12"',f:124,l:217,lugs:6},{id:'t13',n:'Tom 13"',f:110,l:193,lugs:6},
+ {id:'f14',n:'Base 14"',f:98,l:172,lugs:8},{id:'f16',n:'Base 16"',f:73.4,l:128,lugs:8}];
+const S={drum:'t12',mode:'lug',lugs:{},tgt:{},sens:6};
+try{const v=JSON.parse(localStorage.getItem('drumless-afinador'));if(v){if(DRUMS.some(d=>d.id===v.drum))S.drum=v.drum;if(v.mode==='fund')S.mode='fund';if([4,6,9].includes(v.sens))S.sens=v.sens;
+ if(v.lugs&&typeof v.lugs==='object')for(const k in v.lugs)if([6,8,10].includes(v.lugs[k]))S.lugs[k]=v.lugs[k];
+ if(v.tgt&&typeof v.tgt==='object')for(const k in v.tgt)if(typeof v.tgt[k]==='number'&&v.tgt[k]>20&&v.tgt[k]<900)S.tgt[k]=v.tgt[k]}}catch(e){}
+const save=()=>{try{localStorage.setItem('drumless-afinador',JSON.stringify(S))}catch(e){}};
+const drum=()=>DRUMS.find(d=>d.id===S.drum)||DRUMS[3],key=()=>S.drum+'.'+S.mode,nLugs=()=>S.lugs[S.drum]||drum().lugs;
+const target=()=>S.tgt[key()]||(S.mode==='lug'?drum().l:drum().f);
+const NOTES=['Do','Do#','Re','Re#','Mi','Fa','Fa#','Sol','Sol#','La','La#','Si'];
+function noteOf(f){const m=69+12*Math.log2(f/440),r=Math.round(m),c=Math.round((m-r)*100);return NOTES[(r%12+12)%12]+(Math.floor(r/12)-1)+(c?(c>0?' +':' −')+Math.abs(c)+' cents':'')}
+const hz=f=>f>=100?String(Math.round(f)):f.toFixed(1).replace('.',',');
+let res=[],cur=0,hits=[],ctx=null;
+const AC=window.AudioContext||window.webkitAudioContext;
+const audio=()=>{if(!ctx)ctx=new AC();if(ctx.state!=='running')ctx.resume().catch(()=>{});return ctx};
+/* radix-2 FFT; peaks with parabolic interpolation */
+function fft(re,im){const n=re.length;for(let i=1,j=0;i<n;i++){let b=n>>1;for(;j&b;b>>=1)j^=b;j^=b;if(i<j){let t=re[i];re[i]=re[j];re[j]=t;t=im[i];im[i]=im[j];im[j]=t}}
+ for(let len=2;len<=n;len<<=1){const a=-2*Math.PI/len,wr=Math.cos(a),wi=Math.sin(a),h=len>>1;for(let i=0;i<n;i+=len){let cr=1,ci=0;
+  for(let k=0;k<h;k++){const p=i+k,q=p+h,xr=re[q]*cr-im[q]*ci,xi=re[q]*ci+im[q]*cr;re[q]=re[p]-xr;im[q]=im[p]-xi;re[p]+=xr;im[p]+=xi;const t=cr*wr-ci*wi;ci=cr*wi+ci*wr;cr=t}}}}
+function cands(x,sr,lo,hi){const N=65536,L=Math.min(x.length,N),re=new Float64Array(N),im=new Float64Array(N);
+ for(let i=0;i<L;i++)re[i]=x[i]*(0.5-0.5*Math.cos(2*Math.PI*i/(L-1)));fft(re,im);const df=sr/N,a=Math.max(2,Math.floor(lo/df)),b=Math.min(N/2-2,Math.ceil(hi/df));
+ const m=i=>Math.hypot(re[i],im[i]);let mx=0;for(let i=a;i<=b;i++)mx=Math.max(mx,m(i));const out=[];
+ for(let i=a;i<=b;i++){const v=m(i);if(v>=mx*.25&&v>m(i-1)&&v>=m(i+1)){const y0=Math.log(m(i-1)+1e-12),y1=Math.log(v),y2=Math.log(m(i+1)+1e-12),dn=y0-2*y1+y2,d=dn?0.5*(y0-y2)/dn:0;out.push({f:(i+d)*df,a:v/mx})}}
+ return out.sort((p,q)=>q.a-p.a).slice(0,6)}
+/* hits in a recording: sharp rises of the 5 ms energy envelope, at least 0.25 s apart */
+function findHits(x,sr){const H=Math.round(sr*.005),K=Math.floor(x.length/H),e=new Float32Array(K);let mx=0;
+ for(let k=0;k<K;k++){let q=0;for(let i=k*H;i<(k+1)*H;i++)q+=x[i]*x[i];e[k]=Math.sqrt(q/H);if(e[k]>mx)mx=e[k]}
+ const srt=Float32Array.from(e).sort(),thr=Math.max(mx*.08,srt[Math.floor(K*.1)]*6),out=[];let last=-1e9;
+ for(let k=3;k<K;k++){const pv=(e[k-3]+e[k-2]+e[k-1])/3+1e-9;if(e[k]>thr&&e[k]>pv*2.2&&(k-last)*.005>.25){let p=k;for(let j=k;j<Math.min(K,k+8);j++)if(e[j]>e[p])p=j;out.push(p*H);last=k}}
+ return out}
+function analyse(x,sr,known){const T=target(),lug=S.mode==='lug',lo=lug?Math.max(35,T*.5):Math.max(28,T*.55),hi=lug?Math.min(900,T*2):Math.min(700,T*1.7);
+ const on=known||findHits(x,sr),out=[];
+ on.forEach((h,i)=>{const a=h+Math.round(sr*.012),b=Math.min(a+Math.round(sr*.35),i+1<on.length?on[i+1]-Math.round(sr*.01):x.length);if(b-a<sr*.05)return;
+  const c=cands(x.subarray(a,b),sr,lo,hi);if(!c.length)return;const f=lug?c[0].f:(c.filter(p=>p.a>=.35).sort((p,q)=>p.f-q.f)[0]||c[0]).f;out.push({f,c})});
+ return out}
+/* one mode for every lug: a reading far from the median uses its peak nearest the median */
+function steady(list){const fs=list.filter(Boolean);if(fs.length<3)return;const md=[...fs.map(h=>h.f)].sort((p,q)=>p-q)[fs.length>>1];
+ fs.forEach(h=>{if(Math.abs(h.f/md-1)>.12){const k=h.c.find(p=>Math.abs(p.f/md-1)<.12);if(k)h.f=k.f}})}
+const stat=(f,avg)=>{const c=1200*Math.log2(f/avg);return Math.abs(c)<=15?'ok':c<0?'lo':'hi'};
+let sayT=0;function say(m){$('#msg').textContent=m;clearTimeout(sayT);sayT=setTimeout(()=>{sayT=0;draw()},4500)}
+function draw(){const N=nLugs(),R=res.slice(0,N),got=R.filter(Boolean),avg=got.length?got.reduce((p,q)=>p+q.f,0)/got.length:0,cx=170,cy=170,col={ok:'#43b36f',lo:'#3a93e0',hi:'#e0a33a'};
+ let g=`<circle cx="${cx}" cy="${cy}" r="112" fill="#191d25" stroke="#3a4250" stroke-width="6"/><circle cx="${cx}" cy="${cy}" r="100" fill="#d9dccf" opacity=".08"/>`;
+ if(S.mode==='lug')for(let i=0;i<N;i++){const a=Math.PI/2+i*2*Math.PI/N,x=cx+130*Math.cos(a),y=cy+130*Math.sin(a),tx=cx+163*Math.cos(a),ty=cy+163*Math.sin(a),r=R[i],st=r&&got.length>1?stat(r.f,avg):'',fill=r?(st?col[st]:'#9fb1c7'):'#2a3039';
+  g+=`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="17" fill="${fill}" stroke="${i===cur?'#fff':'#0c0f15'}" stroke-width="${i===cur?3:2}"/><text x="${x.toFixed(1)}" y="${(y+5).toFixed(1)}" text-anchor="middle" font-size="15" font-weight="700" fill="${r?'#10141a':'#a0a3ab'}">${i+1}</text>`;
+  if(r)g+=`<text x="${tx.toFixed(1)}" y="${(ty+5).toFixed(1)}" text-anchor="middle" font-size="14" font-weight="600" fill="#e9eaed">${hz(r.f)}</text>`}
+ else g+=`<text x="${cx}" y="${cy+6}" text-anchor="middle" font-size="16" fill="#a0a3ab">${hits.length?hits.length+' golpes en el centro':'Golpes en el centro'}</text>`;
+ $('#drum').innerHTML=g;
+ $('#list').innerHTML=S.mode==='lug'?Array.from({length:N},(_,i)=>{const r=R[i];if(!r)return`<div class="${i===cur?'on':''}"><b>${i+1}</b><em>—</em><em></em><em>${i===cur?'siguiente':''}</em></div>`;
+  const c=got.length>1?Math.round(1200*Math.log2(r.f/avg)):0,st=got.length>1?stat(r.f,avg):'ok';
+  return`<div class="${i===cur?'on':''}"><b>${i+1}</b><span>${hz(r.f)} Hz</span><span class="${st}">${c>0?'+':c<0?'−':''}${Math.abs(c)} c</span><span class="${st}">${st==='ok'?'Bien':st==='lo'?'Apretar ↑':'Aflojar ↓'}</span></div>`}).join('')
+  :hits.map((h,i)=>`<div><b>${i+1}</b><span>${hz(h.f)} Hz</span><em>${noteOf(h.f).split(' ')[0]}</em><em></em></div>`).join('');
+ const val=S.mode==='lug'?avg:(hits.length?[...hits.map(h=>h.f)].sort((p,q)=>p-q)[hits.length>>1]:0),T=target(),bar=$('#bar');
+ $('#hz').textContent=val?hz(val):'—';$('#note').textContent=val?noteOf(val):'';
+ if(val){const c=1200*Math.log2(val/T);bar.style.setProperty('--x',Math.max(-1,Math.min(1,c/300)).toFixed(3));bar.className='bar'+(Math.abs(c)<=25?'':c<0?' lo':' hi');
+  let m=(S.mode==='lug'?'Media de '+got.length+' tornillos':'Nota del tambor')+' · objetivo '+hz(T)+' Hz: '+(Math.abs(c)<=25?'<b>en su sitio</b>':c<0?'<em>'+hz(T-val)+' Hz por debajo, sube todos por igual</em>':'<em>'+hz(val-T)+' Hz por encima, baja todos por igual</em>');
+  if(S.mode==='lug'&&got.length>1)m+=' · diferencia entre tornillos '+hz(Math.max(...got.map(r=>r.f))-Math.min(...got.map(r=>r.f)))+' Hz';
+  if(!sayT)$('#msg').innerHTML=m}
+ else{bar.className='bar na';if(!sayT)$('#msg').textContent=live?(S.mode==='lug'?'Escuchando: golpea junto al tornillo '+(cur+1)+'.':'Escuchando: golpea en el centro.'):'Pulsa «Activar micrófono» y golpea junto al tornillo 1.'}}
+function pick(sel,v){document.querySelectorAll(sel+' .opt').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===v)))}
+function ui(){$('#drums').innerHTML=DRUMS.map(x=>`<button class="opt" data-v="${x.id}" aria-pressed="${x.id===S.drum}">${x.n}</button>`).join('');
+ pick('#mode',S.mode);pick('#lugs',String(nLugs()));pick('#sens',String(S.sens));$('#lugsG').style.visibility=S.mode==='lug'?'':'hidden';
+ $('#tgt').textContent=hz(target())+' Hz';save();draw()}
+function take(list){if(!list.length){say('No he oído un golpe claro. Acércate o sube la sensibilidad.');return}
+ if(S.mode==='lug'){const N=nLugs();list.slice(0,N).forEach((h,i)=>{res[(cur+i)%N]=h});cur=(cur+Math.min(list.length,N))%N;steady(res.slice(0,N));
+  if(navigator.vibrate)try{navigator.vibrate(15)}catch(e){}}
+ else hits=hits.concat(list).slice(-10);
+ draw()}
+/* live microphone: each hit is measured 0.42 s after it lands */
+let live=null;
+function stop(){if(!live)return;try{live.proc.disconnect();live.src.disconnect();live.st.getTracks().forEach(t=>t.stop())}catch(e){}live=null;const b=$('#mic');b.textContent='Activar micrófono';b.setAttribute('aria-pressed','false');$('#lvl').style.width='0';draw()}
+$('#mic').onclick=async()=>{if(live){stop();return}
+ try{const c=audio();if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw Object.assign(new Error(),{name:'NotSupported'});
+  const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});await c.resume();
+  const src=c.createMediaStreamSource(st),proc=c.createScriptProcessor(2048,1,1),z=c.createGain(),sr=c.sampleRate,ring=new Float32Array(sr*2);z.gain.value=0;src.connect(proc);proc.connect(z);z.connect(c.destination);
+  let w=0,floor=1e-3,prev=0,due=0,at=0,quiet=0,peak=0;
+  proc.onaudioprocess=ev=>{const d=ev.inputBuffer.getChannelData(0);for(let i=0;i<d.length;i++)ring[(w+i)%ring.length]=d[i];
+   for(let i=0;i<d.length;i+=256){let q=0;for(let j=i;j<i+256&&j<d.length;j++)q+=d[j]*d[j];const r=Math.sqrt(q/256),pos=w+i;peak=Math.max(peak,r);
+    if(!due&&pos-quiet>sr*.3&&r>floor*S.sens&&r>prev*2.2&&r>.002){due=pos+sr*.42;at=pos;quiet=pos}else if(!due)floor=floor*.995+r*.005;prev=r}
+   w+=d.length;
+   if(due&&w>=due){const a=at-Math.round(sr*.05),len=Math.round(sr*.47),seg=new Float32Array(len);for(let i=0;i<len;i++)seg[i]=ring[((a+i)%ring.length+ring.length)%ring.length];due=0;
+    const h=analyse(seg,sr,[Math.round(sr*.05)]);if(h.length)take([h[0]]);quiet=w}};
+  live={st,src,proc};const tick=()=>{if(!live)return;$('#lvl').style.width=Math.min(100,Math.sqrt(peak)*160)+'%';peak*=.6;requestAnimationFrame(tick)};tick();
+  const b=$('#mic');b.textContent='Parar micrófono';b.setAttribute('aria-pressed','true');draw()}
+ catch(err){const n=err&&err.name;say(n==='NotAllowedError'?'Has bloqueado el micrófono para esta página. Permítelo en los ajustes del navegador y vuelve a pulsar.':n==='NotFoundError'?'No encuentro ningún micrófono.':'No puedo usar el micrófono aquí ('+(n||'error')+'). Abre la página desde su dirección https.')}};
+/* or a recording: every hit in order, from the marked lug */
+$('#file').onchange=async e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;say('Analizando '+f.name+'…');
+ try{const c=audio(),ab=await f.arrayBuffer(),b=await new Promise((ok,ko)=>c.decodeAudioData(ab,ok,ko)),n=b.length,x=new Float32Array(n);
+  for(let k=0;k<b.numberOfChannels;k++){const d=b.getChannelData(k);for(let i=0;i<n;i++)x[i]+=d[i]/b.numberOfChannels}
+  if(S.mode==='lug'){res=[];cur=0}else hits=[];const h=analyse(x,b.sampleRate);take(h);if(h.length>1)say(h.length+' golpes medidos')}catch(err){say('No he podido leer ese archivo.')}};
+$('#upBtn').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#file').click()}};
+$('#ref').onclick=()=>{const c=audio(),t=c.currentTime+.02,f=target(),o=c.createOscillator(),g=c.createGain();
+ o.frequency.setValueAtTime(f*1.03,t);o.frequency.exponentialRampToValueAtTime(f,t+.08);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.5,t+.005);g.gain.exponentialRampToValueAtTime(.001,t+1.6);
+ o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+1.7);say('Objetivo: '+hz(f)+' Hz · '+noteOf(f))};
+$('#drums').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;S.drum=b.dataset.v;res=[];hits=[];cur=0;ui()};
+$('#mode').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;S.mode=b.dataset.v;res=[];hits=[];cur=0;ui()};
+$('#lugs').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;S.lugs[S.drum]=+b.dataset.v;res=[];cur=0;ui()};
+$('#sens').onclick=e=>{const b=e.target.closest('.opt');if(!b)return;S.sens=+b.dataset.v;ui()};
+const step=k=>{S.tgt[key()]=Math.max(25,Math.min(800,Math.round(target()*Math.pow(2,k/12)*10)/10));ui()};
+$('#dn').onclick=()=>step(-1);$('#up').onclick=()=>step(1);$('#tgt').ondblclick=()=>{delete S.tgt[key()];ui()};
+$('#drum').onclick=e=>{if(S.mode!=='lug')return;const r=$('#drum').getBoundingClientRect(),x=(e.clientX-r.left)/r.width*380-190,y=(e.clientY-r.top)/r.height*380-190,N=nLugs();
+ let a=Math.atan2(y,x)-Math.PI/2;a=((a%(2*Math.PI))+2*Math.PI)%(2*Math.PI);cur=Math.round(a/(2*Math.PI/N))%N;draw()};
+$('#clr').onclick=()=>{res=[];hits=[];cur=0;say('Medidas borradas')};
+document.addEventListener('visibilitychange',()=>{if(document.hidden)stop()});
+ui();
+}
+</script>
+</body>
+</html>
